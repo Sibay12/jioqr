@@ -1,0 +1,20 @@
+{
+  "name": "qr-serial-bot",
+  "version": "1.0.0",
+  "description": "Telegram bot: wallet top-up via dynamic UPI QR (auto-verified via Gmail), then generate STB/Router serial-number QR codes.",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "node-telegram-bot-api": "^0.66.0",
+    "qrcode": "^1.5.4",
+    "imap-simple": "^5.1.0",
+    "mailparser": "^3.15.0",
+    "mongodb": "^7.9.1"
+  }
+}

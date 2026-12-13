@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Serial Bot — Admin</title>
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--text:#e8eaed;--muted:#9aa3b2;--accent:#5b8cff;--good:#3ddc84;--warn:#ffb020;--bad:#ff5a5a;}
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);}
+  #login{display:flex;align-items:center;justify-content:center;height:100vh;}
+  #login .box{background:var(--card);padding:28px;border-radius:12px;border:1px solid var(--line);width:280px;}
+  #login input{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0c0e12;color:var(--text);margin:10px 0;}
+  #login button, .btn{background:var(--accent);color:#fff;border:none;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:14px;}
+  .btn.good{background:var(--good);color:#063;}
+  .btn.small{padding:5px 10px;font-size:12px;}
+  #app{display:none;max-width:1000px;margin:0 auto;padding:20px;}
+  h1{font-size:20px;margin:0 0 16px;}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:24px;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;}
+  .card .label{color:var(--muted);font-size:12px;}
+  .card .value{font-size:22px;font-weight:600;margin-top:4px;}
+  table{width:100%;border-collapse:collapse;margin-bottom:28px;font-size:13px;}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);}
+  th{color:var(--muted);font-weight:500;}
+  tr:hover{background:#1b1f28;}
+  .tag{padding:2px 8px;border-radius:20px;font-size:11px;}
+  .tag.pending{background:#3a2d12;color:var(--warn);}
+  .tag.paid{background:#123a24;color:var(--good);}
+  section h2{font-size:15px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:28px 0 10px;}
+  .msgbox{display:flex;gap:6px;}
+  .msgbox input{flex:1;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:#0c0e12;color:var(--text);}
+  #err{color:var(--bad);font-size:13px;min-height:16px;}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <div class="box">
+    <div style="font-weight:600;margin-bottom:6px;">QR Serial Bot — Admin</div>
+    <input id="pw" type="password" placeholder="Admin password">
+    <button onclick="doLogin()">Log in</button>
+    <div id="err"></div>
+  </div>
+</div>
+
+<div id="app">
+  <h1>QR Serial Bot — Admin Panel</h1>
+
+  <div class="cards" id="cards"></div>
+
+  <section>
+    <h2>Pending payment requests</h2>
+    <table id="pendingTable"><thead><tr><th>Order</th><th>Chat ID</th><th>Amount</th><th>Requested</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>Users</h2>
+    <table id="usersTable"><thead><tr><th>Chat ID</th><th>Wallet</th><th>Joined</th><th>Message</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>Recent QR generations</h2>
+    <table id="qrTable"><thead><tr><th>Chat ID</th><th>Device</th><th>RSN</th><th>Price</th><th>When</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>All payments</h2>
+    <table id="paymentsTable"><thead><tr><th>Order</th><th>Chat ID</th><th>Amount</th><th>Status</th><th>When</th></tr></thead><tbody></tbody></table>
+  </section>
+</div>
+
+<script>
+let PW = sessionStorage.getItem('adminPw') || '';
+
+async function api(path, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({ 'Content-Type': 'application/json', 'x-admin-password': PW }, opts.headers || {});
+  const r = await fetch(path, opts);
+  if (r.status === 401) { showLogin('Session expired — log in again.'); throw new Error('unauthorized'); }
+  if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || ('HTTP ' + r.status));
+  return r.json();
+}
+
+function showLogin(err) {
+  document.getElementById('login').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('err').textContent = err || '';
+}
+async function doLogin() {
+  const pw = document.getElementById('pw').value;
+  try {
+    await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) })
+      .then(r => { if (!r.ok) throw new Error('Wrong password'); });
+    PW = pw; sessionStorage.setItem('adminPw', pw);
+    document.getElementById('login').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    refreshAll();
+  } catch (e) { document.getElementById('err').textContent = e.message; }
+}
+
+function money(n) { return '₹' + Number(n).toFixed(2).replace(/\.00$/, ''); }
+function when(ts) { return ts ? new Date(ts).toLocaleString() : '—'; }
+
+async function refreshAll() {
+  try {
+    const s = await api('/api/state');
+    document.getElementById('cards').innerHTML = [
+      ['Total Users', s.totalUsers],
+      ['Wallet Balance (all users)', money(s.walletTotal)],
+      ["Today's Revenue", money(s.revenueToday)],
+      ['Total Revenue', money(s.revenueTotal)],
+      ["QR's Today", s.qrGeneratedToday],
+      ['QR\'s Total', s.qrGeneratedTotal],
+      ['Pending Payments', s.pendingPaymentsCount]
+    ].map(([label, value]) => `<div class="card"><div class="label">${label}</div><div class="value">${value}</div></div>`).join('');
+
+    const payments = await api('/api/payments');
+    const pending = payments.filter(p => p.status === 'PENDING');
+    document.querySelector('#pendingTable tbody').innerHTML = pending.map(p => `
+      <tr><td>${p.orderId}</td><td>${p.chatId}</td><td>${money(p.amount)}</td><td>${when(p.createdAt)}</td>
+      <td><button class="btn good small" onclick="approve('${p.orderId}')">Approve</button></td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">None</td></tr>';
+
+    document.querySelector('#paymentsTable tbody').innerHTML = payments.map(p => `
+      <tr><td>${p.orderId}</td><td>${p.chatId}</td><td>${money(p.amount)}</td>
+      <td><span class="tag ${p.status==='PAID'?'paid':'pending'}">${p.status}</span></td><td>${when(p.paidAt||p.createdAt)}</td></tr>`).join('');
+
+    const users = await api('/api/users');
+    document.querySelector('#usersTable tbody').innerHTML = users.map(u => `
+      <tr><td>${u.chatId}</td><td>${money(u.wallet)}</td><td>${when(u.createdAt)}</td>
+      <td><div class="msgbox"><input id="msg-${u.chatId}" placeholder="Message..."><button class="btn small" onclick="sendMsg(${u.chatId})">Send</button></div></td></tr>`).join('');
+
+    const qrlogs = await api('/api/qrlogs');
+    document.querySelector('#qrTable tbody').innerHTML = qrlogs.map(q => `
+      <tr><td>${q.chatId}</td><td>${q.deviceType}</td><td>${q.serial}</td><td>${money(q.price)}</td><td>${when(q.at)}</td></tr>`).join('');
+  } catch (e) { console.error(e); }
+}
+
+async function approve(orderId) {
+  if (!confirm('Approve this payment and credit the user\'s wallet?')) return;
+  await api('/api/payments/' + orderId + '/approve', { method: 'POST' });
+  refreshAll();
+}
+async function sendMsg(chatId) {
+  const el = document.getElementById('msg-' + chatId);
+  if (!el.value.trim()) return;
+  await api('/api/users/' + chatId + '/message', { method: 'POST', body: JSON.stringify({ text: el.value }) });
+  el.value = '';
+  alert('Sent.');
+}
+
+if (PW) { document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block'; refreshAll(); }
+setInterval(() => { if (document.getElementById('app').style.display === 'block') refreshAll(); }, 15000);
+</script>
+</body>
+</html>
