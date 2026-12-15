@@ -1,5 +1,5 @@
 // Tiny JSON database. Local: data/db.json. Render/cloud: set MONGODB_URI and the whole state is kept in MongoDB instead.
-require('./env');
+const { errText } = require('./env');
 const fs = require('fs'), path = require('path');
 const DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const FILE = path.join(DIR, 'db.json');
@@ -57,7 +57,7 @@ async function flush() {
   if (coll) {
     if (writing) { again = true; return; } writing = true;
     try { await coll.replaceOne({ _id: 'db' }, { _id: 'db', json: JSON.stringify(db), at: new Date() }, { upsert: true }); }
-    catch (e) { console.error('Mongo save failed:', e.message); }
+    catch (e) { console.error('Mongo save failed:', errText(e)); }
     writing = false; if (again) { again = false; save(); }
     return;
   }
@@ -77,7 +77,7 @@ function getUser(chatId) {
 }
 
 process.on('exit', () => { if (!coll) { try { flush(); } catch (e) {} } });
-process.on('SIGINT', () => process.exit(0));
-process.on('SIGTERM', async () => { try { await flush(); } catch (e) {} process.exit(0); });
+// Flush on shutdown (works for both the local JSON file and MongoDB).
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { try { await flush(); } catch (e) {} process.exit(0); });
 
 module.exports = { db, save, flush, nid, getUser, ready, DIR, FILE, isMongo: () => !!coll };

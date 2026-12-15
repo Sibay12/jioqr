@@ -138,15 +138,18 @@ async function refreshAll() {
 
 async function approve(orderId) {
   if (!confirm('Approve this payment and credit the user\'s wallet?')) return;
-  await api('/api/payments/' + orderId + '/approve', { method: 'POST' });
+  try { await api('/api/payments/' + encodeURIComponent(orderId) + '/approve', { method: 'POST' }); }
+  catch (e) { alert('Failed: ' + e.message); }
   refreshAll();
 }
 async function sendMsg(chatId) {
   const el = document.getElementById('msg-' + chatId);
   if (!el.value.trim()) return;
-  await api('/api/users/' + chatId + '/message', { method: 'POST', body: JSON.stringify({ text: el.value }) });
-  el.value = '';
-  alert('Sent.');
+  try {
+    await api('/api/users/' + chatId + '/message', { method: 'POST', body: JSON.stringify({ text: el.value }) });
+    el.value = '';
+    alert('Sent.');
+  } catch (e) { alert('Failed: ' + e.message); }
 }
 
 if (PW) { document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block'; refreshAll(); }

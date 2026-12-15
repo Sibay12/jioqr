@@ -1,4 +1,4 @@
-require('./env');
+const { errText } = require('./env');
 const express = require('express');
 const path = require('path');
 const { db, save, ready: dbReady } = require('./db');
@@ -6,6 +6,7 @@ const botApi = require('./bot'); // also starts the Telegram bot
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+if (!process.env.ADMIN_PASSWORD) console.warn('  WARNING: ADMIN_PASSWORD is not set — using the default "admin123". Set a real one in .env / Render env vars.');
 
 const app = express();
 app.use(express.json());
@@ -49,7 +50,7 @@ app.post('/api/users/:chatId/message', auth, async (req, res) => {
   try {
     await botApi.sendUserMessage(Number(req.params.chatId), String(req.body.text || ''));
     res.json({ ok: true });
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) { res.status(400).json({ error: errText(e) }); }
 });
 
 app.get('/api/payments', auth, (req, res) => {
@@ -63,7 +64,7 @@ app.post('/api/payments/:orderId/approve', auth, async (req, res) => {
   try {
     const p = await botApi.manualApprovePayment(req.params.orderId);
     res.json({ ok: true, payment: p });
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) { res.status(400).json({ error: errText(e) }); }
 });
 
 app.get('/api/qrlogs', auth, (req, res) => {
@@ -74,4 +75,4 @@ app.get('/api/qrlogs', auth, (req, res) => {
   await dbReady;
   await botApi.ready;
   app.listen(PORT, () => console.log(`Admin panel: http://localhost:${PORT}/admin.html  (password in .env ADMIN_PASSWORD)`));
-})();
+})().catch(e => { console.error('Startup failed:', errText(e)); process.exit(1); });
